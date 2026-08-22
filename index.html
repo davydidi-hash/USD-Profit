@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Profit Tracker</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0f1115;
+    color: #e8e8ea;
+    padding: 16px;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #9a9ba3; font-size: 13px; margin-bottom: 16px; }
+
+  .setup {
+    background: #1a1d24;
+    border: 1px solid #2a2d36;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 16px;
+  }
+  .setup label { font-size: 12px; color: #9a9ba3; display: block; margin-bottom: 4px; }
+  .setup-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .setup-row > div { flex: 1; }
+  input, select {
+    width: 100%;
+    background: #0f1115;
+    border: 1px solid #2a2d36;
+    border-radius: 8px;
+    color: #e8e8ea;
+    padding: 10px;
+    font-size: 15px;
+  }
+  button {
+    background: #3b82f6;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.secondary { background: #2a2d36; }
+  button.danger { background: #7f1d1d; }
+  button:active { opacity: 0.8; }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .stat.wide { grid-column: span 2; background: #14213a; border-color: #1e3a5f; }
+  .stat.wide .val { font-size: 22px; color: #60a5fa; }
+  .stat {
+    background: #1a1d24;
+    border: 1px solid #2a2d36;
+    border-radius: 12px;
+    padding: 10px;
+    text-align: center;
+  }
+  .stat .val { font-size: 18px; font-weight: 700; }
+  .stat .label { font-size: 11px; color: #9a9ba3; margin-top: 2px; }
+  .stat .val.green { color: #4ade80; }
+  .stat .val.red { color: #f87171; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left;
+    color: #9a9ba3;
+    font-weight: 600;
+    padding: 8px 6px;
+    border-bottom: 1px solid #2a2d36;
+    position: sticky;
+    top: 0;
+    background: #0f1115;
+  }
+  td { padding: 8px 6px; border-bottom: 1px solid #1e2128; }
+  tr.hit { background: rgba(74, 222, 128, 0.06); }
+  tr.miss { background: rgba(248, 113, 113, 0.06); }
+  tr.pending td { color: #6b6d76; }
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+  .badge.hit { background: #14532d; color: #4ade80; }
+  .badge.miss { background: #450a0a; color: #f87171; }
+  .badge.pending { background: #1e2128; color: #6b6d76; }
+  .row-actions { display: flex; gap: 6px; }
+  .row-actions button { padding: 4px 8px; font-size: 11px; }
+
+  .footer-actions { margin-top: 16px; display: flex; gap: 8px; }
+  .empty { text-align: center; padding: 40px 10px; color: #6b6d76; font-size: 13px; }
+  .loading { text-align: center; padding: 40px; color: #6b6d76; }
+  .notes-cell { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9a9ba3; }
+</style>
+</head>
+<body>
+  <h1>📈 Profit Tracker</h1>
+  <div class="sub" id="subtitle">Compounding challenge tracker</div>
+
+  <div class="setup" id="setupPanel">
+    <div class="setup-row">
+      <div>
+        <label>Starting balance ($)</label>
+        <input type="number" id="startBalance" placeholder="10" step="0.01">
+      </div>
+      <div>
+        <label>Daily target %</label>
+        <input type="number" id="targetPct" placeholder="25" step="0.1">
+      </div>
+    </div>
+    <div class="setup-row">
+      <div>
+        <label>Challenge length (days)</label>
+        <input type="number" id="numDays" placeholder="30" step="1">
+      </div>
+      <div style="display:flex; align-items:flex-end;">
+        <button onclick="startChallenge()" style="width:100%;">Generate Plan</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="statsPanel" class="stats" style="display:none;">
+    <div class="stat wide"><div class="val" id="statTarget">-</div><div class="label" id="statTargetLabel">You need to make today</div></div>
+    <div class="stat"><div class="val" id="statBalance">-</div><div class="label">Current Balance</div></div>
+    <div class="stat"><div class="val" id="statProfit">-</div><div class="label">Total Profit</div></div>
+    <div class="stat"><div class="val" id="statStreak">-</div><div class="label">Day / Streak</div></div>
+  </div>
+
+  <div id="content" class="loading">Loading your tracker...</div>
+
+  <div class="footer-actions" id="footerActions" style="display:none;">
+    <button class="secondary" onclick="exportCSV()">Export CSV</button>
+    <button class="danger" onclick="resetAll()">Reset Challenge</button>
+  </div>
+
+<script>
+const STORAGE_KEY = 'challenge:config';
+const DAYS_KEY = 'challenge:days';
+
+let config = null;
+let days = [];
+
+async function load() {
+  try {
+    const cfgRes = await window.storage.get(STORAGE_KEY, false);
+    if (cfgRes && cfgRes.value) {
+      config = JSON.parse(cfgRes.value);
+    }
+  } catch (e) { config = null; }
+
+  try {
+    const daysRes = await window.storage.get(DAYS_KEY, false);
+    if (daysRes && daysRes.value) {
+      days = JSON.parse(daysRes.value);
+    }
+  } catch (e) { days = []; }
+
+  render();
+}
+
+function computePlan(start, pct, num) {
+  const plan = [];
+  let bal = start;
+  for (let d = 1; d <= num; d++) {
+    const target = bal * (pct / 100);
+    const expected = bal + target;
+    plan.push({
+      day: d,
+      startBalance: round2(bal),
+      targetProfit: round2(target),
+      expectedBalance: round2(expected),
+      actualProfit: null,
+      status: 'pending', // pending | hit | miss
+      notes: ''
+    });
+    bal = expected;
+  }
+  return plan;
+}
+
+function round2(n) { return Math.round(n * 100) / 100; }
+
+async function startChallenge() {
+  const start = parseFloat(document.getElementById('startBalance').value) || 10;
+  const pct = parseFloat(document.getElementById('targetPct').value) || 25;
+  const num = parseInt(document.getElementById('numDays').value) || 30;
+
+  config = { start, pct, num, createdAt: Date.now() };
+  days = computePlan(start, pct, num);
+
+  await saveAll();
+  render();
+}
+
+async function saveAll() {
+  try {
+    await window.storage.set(STORAGE_KEY, JSON.stringify(config), false);
+    await window.storage.set(DAYS_KEY, JSON.stringify(days), false);
+  } catch (e) {
+    console.error('Save failed', e);
+  }
+}
+
+function render() {
+  const content = document.getElementById('content');
+  const setupPanel = document.getElementById('setupPanel');
+  const statsPanel = document.getElementById('statsPanel');
+  const footer = document.getElementById('footerActions');
+  const subtitle = document.getElementById('subtitle');
+
+  if (!config || !days.length) {
+    setupPanel.style.display = 'block';
+    statsPanel.style.display = 'none';
+    footer.style.display = 'none';
+    content.innerHTML = '<div class="empty">Set your starting balance, target %, and challenge length above, then tap Generate Plan.</div>';
+    return;
+  }
+
+  setupPanel.style.display = 'none';
+  statsPanel.style.display = 'grid';
+  footer.style.display = 'flex';
+  subtitle.textContent = `$${config.start} start · ${config.pct}% daily target · ${config.num} days`;
+
+  // stats
+  const lastLogged = [...days].reverse().find(d => d.status !== 'pending');
+  const currentBalance = lastLogged ? (lastLogged.startBalance + lastLogged.actualProfit) : config.start;
+  const totalProfit = currentBalance - config.start;
+  let streak = 0;
+  for (const d of days) {
+    if (d.status === 'hit') streak++;
+    else if (d.status === 'miss') { streak = 0; }
+    else break;
+  }
+  const loggedCount = days.filter(d => d.status !== 'pending').length;
+
+  document.getElementById('statBalance').textContent = '$' + round2(currentBalance).toFixed(2);
+  document.getElementById('statProfit').textContent = (totalProfit >= 0 ? '+$' : '-$') + Math.abs(round2(totalProfit)).toFixed(2);
+  document.getElementById('statProfit').className = 'val ' + (totalProfit >= 0 ? 'green' : 'red');
+  document.getElementById('statStreak').textContent = `${loggedCount}/${config.num} · 🔥${streak}`;
+
+  const nextDay = days.find(d => d.status === 'pending');
+  if (nextDay) {
+    document.getElementById('statTarget').textContent = '$' + nextDay.targetProfit.toFixed(2);
+    document.getElementById('statTargetLabel').textContent = `Day ${nextDay.day} — you need to make`;
+  } else {
+    document.getElementById('statTarget').textContent = '🎉 Challenge complete';
+    document.getElementById('statTargetLabel').textContent = `Final balance $${round2(currentBalance).toFixed(2)}`;
+  }
+
+  let html = '<table><thead><tr><th>Day</th><th>Must Make</th><th>Target Bal</th><th>Actual</th><th>Status</th><th></th></tr></thead><tbody>';
+  days.forEach((d, i) => {
+    const rowClass = d.status === 'hit' ? 'hit' : d.status === 'miss' ? 'miss' : 'pending';
+    const badgeText = d.status === 'hit' ? 'HIT' : d.status === 'miss' ? 'MISS' : 'OPEN';
+    html += `<tr class="${rowClass}">
+      <td>${d.day}</td>
+      <td>$${d.targetProfit.toFixed(2)}</td>
+      <td>$${d.expectedBalance.toFixed(2)}</td>
+      <td>${d.status !== 'pending' ? '$' + round2(d.startBalance + d.actualProfit).toFixed(2) : '—'}</td>
+      <td><span class="badge ${d.status}">${badgeText}</span></td>
+      <td><div class="row-actions"><button class="secondary" onclick="openLog(${i})">${d.status === 'pending' ? 'Log' : 'Edit'}</button></div></td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  content.innerHTML = html;
+}
+
+async function openLog(index) {
+  const d = days[index];
+  const input = prompt(
+    `Day ${d.day} — starting balance $${d.startBalance.toFixed(2)}, target profit $${d.targetProfit.toFixed(2)}.\nEnter actual profit made today (can be negative):`,
+    d.actualProfit !== null ? d.actualProfit : ''
+  );
+  if (input === null) return;
+  const val = parseFloat(input);
+  if (isNaN(val)) { alert('Enter a valid number'); return; }
+
+  const notes = prompt('Notes (optional):', d.notes || '') || '';
+
+  d.actualProfit = round2(val);
+  d.status = val >= d.targetProfit ? 'hit' : 'miss';
+  d.notes = notes;
+
+  // Recompute forward-looking targets from this day's actual result
+  let bal = d.startBalance + d.actualProfit;
+  for (let i = index + 1; i < days.length; i++) {
+    days[i].startBalance = round2(bal);
+    days[i].targetProfit = round2(bal * (config.pct / 100));
+    days[i].expectedBalance = round2(bal + days[i].targetProfit);
+    if (days[i].status !== 'pending') {
+      // if a later day was already logged, keep its actual profit but rebase status
+      bal = days[i].startBalance + days[i].actualProfit;
+      days[i].status = days[i].actualProfit >= days[i].targetProfit ? 'hit' : 'miss';
+    } else {
+      bal = days[i].expectedBalance;
+    }
+  }
+
+  await saveAll();
+  render();
+}
+
+function exportCSV() {
+  let csv = 'Day,Start Balance,Target Profit,Expected Balance,Actual Profit,Actual Balance,Status,Notes\n';
+  days.forEach(d => {
+    const actualBal = d.status !== 'pending' ? round2(d.startBalance + d.actualProfit) : '';
+    csv += `${d.day},${d.startBalance},${d.targetProfit},${d.expectedBalance},${d.actualProfit ?? ''},${actualBal},${d.status},"${(d.notes||'').replace(/"/g,'""')}"\n`;
+  });
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'profit-tracker.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function resetAll() {
+  if (!confirm('This wipes your current challenge and log. Continue?')) return;
+  config = null;
+  days = [];
+  try {
+    await window.storage.set(STORAGE_KEY, JSON.stringify(null), false);
+    await window.storage.set(DAYS_KEY, JSON.stringify([]), false);
+  } catch (e) {}
+  render();
+}
+
+load();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
